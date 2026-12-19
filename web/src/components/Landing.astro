@@ -1,0 +1,257 @@
+---
+import { Picture } from "astro:assets";
+import "../styles/page.css";
+import { copy, LANGS, NATIVE, pathFor, archivePathFor, htmlLang, type Lang } from "../i18n";
+import { DOWNLOAD_URL, VERSION } from "../config";
+import regularFont from "../assets/fonts/LINESeedJP-Regular.woff2?url";
+import boldFont from "../assets/fonts/LINESeedJP-Bold.woff2?url";
+// 画面写真は、どの言語のページでも日本語の画面を使う。
+import hero from "../assets/shots/queue.png";
+import analyze from "../assets/shots/analyze.png";
+import history from "../assets/shots/history.png";
+import settings from "../assets/shots/settings.png";
+import engine from "../assets/shots/engine.png";
+import character from "../assets/hero-character.png";
+import mascot from "../assets/mascot.png";
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const t = copy[lang];
+const shots: Record<string, ImageMetadata> = { analyze, queue: hero, history, settings };
+const downloadHref = DOWNLOAD_URL || "#download";
+const homeHref = pathFor(lang);
+const canonicalBase = Astro.site ? new URL(homeHref, Astro.site).href : undefined;
+const tag = htmlLang;
+const archiveHref = archivePathFor(lang);
+// ナビ・ヒーロー・最後の項目で、同じ行動は同じ言葉にする
+const action = t.close.button;
+---
+
+<!doctype html>
+<html lang={tag(lang)}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{t.title}</title>
+    <meta name="description" content={t.description} />
+    <meta name="theme-color" content="#150e1a" />
+    <meta property="og:title" content={t.title} />
+    <meta property="og:description" content={t.description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content={new URL("/og.png", Astro.site ?? "https://m3AMRS.mashiro3.com").href} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" href="/icon.png" />
+    <link rel="preload" href={regularFont} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={boldFont} as="font" type="font/woff2" crossorigin />
+    {LANGS.map((l) => <link rel="alternate" hreflang={tag(l)} href={pathFor(l)} />)}
+    <link rel="alternate" hreflang="x-default" href="/" />
+    {canonicalBase && <link rel="canonical" href={canonicalBase} />}
+  </head>
+  <body>
+    <header class="nav">
+      <div class="container wrap nav__bar">
+        <a class="skip" href="#main">{t.nav.skip}</a>
+        <a class="nav__brand" href={homeHref} aria-label="m3AMRS">
+          <img src="/icon.png" alt="" width="32" height="32" />
+          <span>m3AMRS</span>
+        </a>
+        <nav class="nav__links" aria-label={t.nav.onPage}>
+          <a href="#needs">{t.nav.needs}</a>
+          <a href="#features">{t.nav.features}</a>
+          <a href="#light">{t.nav.light}</a>
+        </nav>
+        <div class="nav__end">
+          <a class="btn btn--primary btn--sm" href={downloadHref}>{action}</a>
+        </div>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="hero" aria-labelledby="hero-title" data-enter>
+        <div class="hero__bg" aria-hidden="true">
+          <div class="container hero__bgwrap">
+            <div class="hero__char">
+              <Picture src={character} alt="" formats={["avif", "webp"]} widths={[480, 720, 960]} sizes="(min-width: 60rem) 780px, 340px" loading="eager" fetchpriority="high" width={1254} height={1254} />
+            </div>
+          </div>
+        </div>
+        <div class="container wrap hero__inner">
+          <div class="hero__text">
+            <h1 id="hero-title">
+              <span class="h1__main">{t.hero.title.split("|").map((w) => <span class="phrase">{w}</span>)}</span>
+              <span class="h1__kind">{t.hero.kind}</span>
+            </h1>
+            <p class="lead">{t.hero.lead}</p>
+            <div class="hero__actions">
+              <a class="btn btn--primary" href={downloadHref}>{action}</a>
+              <a class="btn btn--secondary" href="#features">{t.hero.secondary}</a>
+            </div>
+            <p class="hero__platform">{t.hero.platform}</p>
+          </div>
+          <div class="hero__shot">
+            <Picture src={hero} alt={t.hero.shotAlt} formats={["avif", "webp"]} widths={[960, 1100]} sizes="(min-width: 1440px) 1312px, calc(100vw - 2 * var(--gutter))" loading="eager" fetchpriority="high" width={hero.width} height={hero.height} />
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="needs" aria-labelledby="needs-title">
+        <div class="container wrap split">
+          <div class="split__head">
+            <h2 id="needs-title">{t.needs.title}</h2>
+            <p class="lead">{t.needs.lead}</p>
+            <div class="art art--mascot">
+              <Picture src={mascot} alt={t.footer.mascotAlt} formats={["avif", "webp"]} widths={[320, 640, 960]} sizes="(min-width: 60rem) 40vw, 100vw" loading="lazy" width={mascot.width} height={mascot.height} />
+            </div>
+          </div>
+          <dl class="table">
+            {t.needs.rows.map(([k, v]) => (
+              <div class="table__row">
+                <dt>{k}</dt>
+                <dd>{v}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </section>
+
+      <section class="section section--tint section--tall" id="features" aria-labelledby="features-title">
+        <div class="container wrap">
+          <h2 id="features-title" class="features__title">{t.features.title}</h2>
+          <div class="pinned" data-active="0">
+            <div class="pinned__visual" aria-hidden="true">
+              {t.features.panels.map((p, i) => (
+                <div class="pinned__frame" data-frame={i}>
+                  <Picture src={shots[p.id]} alt="" formats={["avif", "webp"]} widths={[800, 1100]} sizes="(min-width: 60rem) 56vw, 100vw" loading={i === 0 ? "eager" : "lazy"} width={hero.width} height={hero.height} />
+                </div>
+              ))}
+            </div>
+            <div class="pinned__panels">
+              {t.features.panels.map((p, i) => (
+                <article class="panel" data-panel={i}>
+                  <div class="panel__shot">
+                    <Picture src={shots[p.id]} alt={p.alt} formats={["avif", "webp"]} widths={[640, 960]} sizes="100vw" loading="lazy" width={hero.width} height={hero.height} />
+                  </div>
+                  <h3>{p.title}</h3>
+                  <p>{p.body}</p>
+                </article>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="light" aria-labelledby="light-title">
+        <div class="container wrap split">
+          <div class="split__head">
+            <h2 id="light-title">{t.light.title}</h2>
+            <p class="note">{t.light.note}</p>
+            <div class="art">
+              <Picture src={engine} alt={t.light.shotAlt} formats={["avif", "webp"]} widths={[640, 1100]} sizes="(min-width: 60rem) 40vw, 100vw" loading="lazy" width={engine.width} height={engine.height} />
+            </div>
+          </div>
+          <dl class="table">
+            {t.light.rows.map(([k, v]) => (
+              <div class="table__row">
+                <dt>{k}</dt>
+                <dd>{v}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </section>
+
+      <section class="section section--tint" aria-labelledby="more-title">
+        <div class="container wrap">
+          <h2 id="more-title">{t.more.title}</h2>
+          <ul class="index">
+            {t.more.rows.map(([k, v]) => (
+              <li class="index__row">
+                <h3>{k}</h3>
+                <p>{v}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      <section class="section close" id="download" aria-labelledby="close-title">
+        <div class="container wrap split split--close">
+          <div class="split__head">
+            <h2 id="close-title">{t.close.title}</h2>
+            <p class="lead">{t.close.lead}</p>
+            <div class="close__actions">
+              <a class="btn btn--primary" href={downloadHref}>{action}</a>
+            </div>
+            <p class="note">{t.close.version} {VERSION}{DOWNLOAD_URL ? "" : ` / ${t.close.pending}`}</p>
+            <p class="note">{t.close.smartscreen}</p>
+            <p class="note"><a class="textlink" href={archiveHref}>{t.archive.link}</a></p>
+          </div>
+          <div class="close__shot">
+            <Picture src={history} alt={t.close.shotAlt} formats={["avif", "webp"]} widths={[640, 960, 1100]} sizes="(min-width: 60rem) 56vw, 100vw" loading="lazy" width={hero.width} height={hero.height} />
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer closing">
+      <div class="container wrap footer__inner">
+        <img class="footer__mark" src="/icon.png" alt="" width="48" height="48" loading="lazy" />
+        <p>{t.footer.text}</p>
+      </div>
+    </footer>
+
+    <script is:inline>
+      (function () {
+        // 機能の項目: 右の文章がスクロールで中央を通るあいだ、左の画面を入れ替える。
+        // スクリプトがなくても、最初の画面と、すべての文章が読める。
+        var wrap = document.querySelector(".pinned");
+        if (wrap && "IntersectionObserver" in window) {
+          var io = new IntersectionObserver(
+            function (entries) {
+              entries.forEach(function (e) {
+                if (e.isIntersecting) wrap.setAttribute("data-active", e.target.getAttribute("data-panel"));
+              });
+            },
+            { rootMargin: "-45% 0px -45% 0px" }
+          );
+          wrap.querySelectorAll("[data-panel]").forEach(function (p) {
+            io.observe(p);
+          });
+        }
+        // ナビ: 画面に出ている項目のリンクに印を付ける
+        var links = document.querySelectorAll(".nav__links a");
+        if ("IntersectionObserver" in window && links.length) {
+          var seen = new IntersectionObserver(
+            function (entries) {
+              entries.forEach(function (e) {
+                if (!e.isIntersecting) return;
+                links.forEach(function (a) {
+                  if (a.getAttribute("href") === "#" + e.target.id) a.setAttribute("aria-current", "true");
+                  else a.removeAttribute("aria-current");
+                });
+              });
+            },
+            { rootMargin: "-45% 0px -45% 0px" }
+          );
+          links.forEach(function (a) {
+            var s = document.querySelector(a.getAttribute("href"));
+            if (s) seen.observe(s);
+          });
+        }
+        // 言語メニュー: 外をクリックするか Esc で閉じる
+        var menu = document.querySelector("[data-lang-menu]");
+        if (menu) {
+          document.addEventListener("click", function (e) {
+            if (!menu.contains(e.target)) menu.removeAttribute("open");
+          });
+          document.addEventListener("keydown", function (e) {
+            if (e.key === "Escape") menu.removeAttribute("open");
+          });
+        }
+      })();
+    </script>
+  </body>
+</html>

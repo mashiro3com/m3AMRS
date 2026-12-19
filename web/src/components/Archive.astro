@@ -1,0 +1,97 @@
+---
+import "../styles/page.css";
+import { copy, LANGS, NATIVE, pathFor, archivePathFor, htmlLang, type Lang } from "../i18n";
+import { RELEASES } from "../config";
+import regularFont from "../assets/fonts/LINESeedJP-Regular.woff2?url";
+import boldFont from "../assets/fonts/LINESeedJP-Bold.woff2?url";
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const t = copy[lang];
+const a = t.archive;
+const homeHref = pathFor(lang);
+const canonicalBase = Astro.site ? new URL(archivePathFor(lang), Astro.site).href : undefined;
+---
+
+<!doctype html>
+<html lang={htmlLang(lang)}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{a.title} | m3AMRS</title>
+    <meta name="description" content={a.lead} />
+    <meta name="theme-color" content="#150e1a" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" href="/icon.png" />
+    <link rel="preload" href={regularFont} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={boldFont} as="font" type="font/woff2" crossorigin />
+    {LANGS.map((l) => <link rel="alternate" hreflang={htmlLang(l)} href={archivePathFor(l)} />)}
+    <link rel="alternate" hreflang="x-default" href="/archive/" />
+    {canonicalBase && <link rel="canonical" href={canonicalBase} />}
+  </head>
+  <body>
+    <header class="nav">
+      <div class="container wrap nav__bar">
+        <a class="nav__brand" href={homeHref} aria-label="m3AMRS">
+          <img src="/icon.png" alt="" width="32" height="32" />
+          <span>m3AMRS</span>
+        </a>
+        <span></span>
+        <div class="nav__end">
+        </div>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="section archive" aria-labelledby="archive-title">
+        <div class="container wrap">
+          <a class="archive__back" href={homeHref}>{a.back}</a>
+          <h1 id="archive-title">{a.title}</h1>
+          <p class="lead">{a.lead}</p>
+          <ol class="releases">
+            {RELEASES.map((r, i) => (
+              <li class="release">
+                <div class="release__head">
+                  <h2 class="release__v num">{r.version}</h2>
+                  {i === 0 && <span class="release__tag">{a.latest}</span>}
+                  <p class="release__size">{a.size}: <span class="num">{r.size}</span></p>
+                </div>
+                <div class="release__changes">
+                  <h3>{a.changes}</h3>
+                  <ul>
+                    {(a.notes[r.version] ?? []).map((n) => <li>{n}</li>)}
+                  </ul>
+                </div>
+                <a class={`btn ${i === 0 ? "btn--primary" : "btn--secondary"}`} href={r.url}>{a.download}</a>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer closing">
+      <div class="container wrap footer__inner">
+        <img class="footer__mark" src="/icon.png" alt="" width="48" height="48" loading="lazy" />
+        <p>{t.footer.text}</p>
+      </div>
+    </footer>
+
+    <script is:inline>
+      (function () {
+        // 言語メニュー: 外をクリックするか Esc で閉じる
+        var menu = document.querySelector("[data-lang-menu]");
+        if (menu) {
+          document.addEventListener("click", function (e) {
+            if (!menu.contains(e.target)) menu.removeAttribute("open");
+          });
+          document.addEventListener("keydown", function (e) {
+            if (e.key === "Escape") menu.removeAttribute("open");
+          });
+        }
+      })();
+    </script>
+  </body>
+</html>

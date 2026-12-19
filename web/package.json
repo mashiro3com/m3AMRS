@@ -1,0 +1,18 @@
+{
+  "name": "m3amrs-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "fonts": "bun scripts/subset-fonts.ts"
+  },
+  "dependencies": {
+    "astro": "^7.4.14",
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "subset-font": "^2.10.0"
+  }
+}
