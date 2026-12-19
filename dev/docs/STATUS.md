@@ -31,6 +31,11 @@ inference with weighted overlap-add, high-band delta fed into Air with the same 
 fallback, failure => normal DSP. Verified with a synthetic ONNX model on the real runtime; **no real music model is bundled or
 evaluated**. See `docs/AI.md`.
 
+**Manual effects** (Effects tab) — parametric EQ (8 bands: bell / shelves / high-pass / low-pass / notch, with a live curve), compressor
+(soft knee, parallel mix), saturator (soft / tube / tape, 4x oversampled), enhancer (high exciter + bass enhancer), stereo / space
+(width, mid, side, balance) and the **maximizer** (moved here from the Adjust tab). They run after the restoration modules in preview and export.
+Settings use dropdowns (output device, export format, export loudness). AI models can be downloaded from the Stems tab (explicit button, SHA-256 checked).
+
 **Reliability** — the audio callback is lock-free (atomic sample store, replaced snapshots are parked for 5 s); backend xruns
 are counted; a device removal / change is detected and the stream is reopened on the chosen or default device;
 loading and export can be **cancelled** (checked between stages / packets).
