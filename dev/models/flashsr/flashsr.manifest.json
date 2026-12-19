@@ -1,0 +1,20 @@
+{
+  "model_id": "flashsr",
+  "version": "YatharthS/FlashSR onnx/model.onnx (HierSpeech++ upsampler)",
+  "file": "flashsr.onnx",
+  "sha256": "e255c76b227f16f7f392cc43677c38bd2c5aa129f042a2ba3eb03fb29e470c7a",
+  "license": "Apache-2.0",
+  "sample_rate": 16000,
+  "output_rate": 48000,
+  "channels": 2,
+  "layout": "batch_bt",
+  "delta_mode": "supplement",
+  "input_name": "audio_values",
+  "output_name": "reconstruction",
+  "chunk_secs": 5.0,
+  "overlap_secs": 0.5,
+  "normalization": { "kind": "none" },
+  "default_fc_hz": 10000.0,
+  "tested_providers": ["CPU"],
+  "notes": "Speech-trained 16 kHz -> 48 kHz upsampler; music quality unverified."
+}

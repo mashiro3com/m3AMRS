@@ -3,6 +3,8 @@ mod adv;
 mod audio;
 mod render;
 mod settings;
+mod ui_docs;
+mod ui_eq;
 mod ui_extra;
 mod ui_fx;
 
@@ -187,6 +189,11 @@ struct Studio {
     ref_analysis: Option<Analysis>,
     ref_rx: Option<Receiver<Result<(String, Analysis), String>>>,
     sel_anchor: Option<f32>,
+    tabs: Vec<ui_docs::DocTab>,
+    eq_drag: Option<usize>,
+    eq_rec: Rc<Cell<(f32, f32, f32, f32)>>,
+    cur: usize,
+    load_queue: Vec<PathBuf>,
     cancel: Arc<std::sync::atomic::AtomicBool>,
     view_mode: u8,
     ai: ui_extra::AiState,
@@ -328,6 +335,11 @@ impl Studio {
             ref_analysis: None,
             ref_rx: None,
             sel_anchor: None,
+            tabs: vec![],
+            eq_drag: None,
+            eq_rec: Rc::new(Cell::new((0.0, 0.0, 0.0, 0.0))),
+            cur: 0,
+            load_queue: vec![],
             cancel: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             view_mode: 0,
             ai: ui_extra::AiState::new(&app),
@@ -498,12 +510,11 @@ impl Studio {
 
     // ---------- file / export ----------
     fn open_dialog(&mut self, cx: &mut Context<Self>) {
-        let rx = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: false, prompt: None });
+        let rx = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: true, prompt: None });
         cx.spawn(async move |this, cx| {
             if let Ok(Ok(Some(paths))) = rx.await {
-                if let Some(p) = paths.into_iter().next() {
-                    let _ = this.update(cx, |t, cx| t.load_path(p, cx));
-                }
+                let paths: Vec<_> = paths.into_iter().collect();
+                let _ = this.update(cx, |t, cx| t.queue_paths(paths, cx));
             }
         })
         .detach();
@@ -603,35 +614,19 @@ impl Studio {
             self.load_rx = None;
             match *res {
                 Ok((info, buf)) => {
-                    self.sh.publish(Arc::new(audio::Loaded::new(buf.clone())));
-                    self.sh.pos.store(0, Relaxed);
-                    self.sh.seek.store(0, Relaxed);
-                    self.sh.finished.store(false, Relaxed);
-                    self.sh.match_gain.store(1.0f32.to_bits(), Relaxed);
-                    self.status = match info.orig_rate {
-                    Some(r) => format!("読み込み完了: {}（{r} Hz → 48000 Hz に変換しました）", info.name),
-                    None => format!("読み込み完了: {}", info.name),
-                };
-                    self.buf = Some(buf);
-                    self.wet_peaks = vec![(0.0, 0.0); PEAK_COLS];
-                    self.file = Some(info);
-                    self.ai.delta = None;
-                    self.ai.use_ai = false;
-                    self.stems.data = None;
-                    self.stems.names.clear();
-                    self.stems.note.clear();
-                    self.s.use_stems = false;
-                    self.s.stem_ctl = [StemControl::default(); 6];
-                    self.refresh_suggestion();
-                    self.undo.clear();
-                    self.redo.clear();
-                    self.apply_changed(cx);
+                    let msg = match info.orig_rate {
+                        Some(r) => format!("読み込み完了: {}（{r} Hz → 48000 Hz に変換しました）", info.name),
+                        None => format!("読み込み完了: {}", info.name),
+                    };
+                    self.add_loaded(info, buf, cx);
+                    self.status = msg;
                 }
                 Err(e) => {
                     self.status = if e.contains("cancelled") { "読み込みをキャンセルしました".into() } else { format!("読み込み失敗: {e}") }
                 }
             }
             changed = true;
+            self.pump_queue(cx);
         }
         let exported = self.export_rx.as_ref().and_then(|rx| rx.try_recv().ok());
         if let Some(ExportMsg::Done(r)) = exported {
@@ -1040,27 +1035,7 @@ impl Render for Studio {
         }
 
         // ---- main area ----
-        let tab_title = self.file.as_ref().map_or("ようこそ".to_string(), |f| f.name.clone());
-        let tabbar = div()
-            .h(px(36.0))
-            .flex()
-            .flex_row()
-            .items_end()
-            .bg(rgb(PANEL))
-            .border_b_1()
-            .border_color(rgb(BORDER))
-            .child(
-                div()
-                    .h_full()
-                    .px_4()
-                    .flex()
-                    .items_center()
-                    .bg(rgb(BG))
-                    .border_t_2()
-                    .border_color(rgb(CYAN))
-                    .text_sm()
-                    .child(div().flex().flex_row().items_center().gap_2().child(icon("music", 14.0, CYAN)).child(tab_title)),
-            );
+        let tabbar = self.tab_strip(cx);
 
         let content = if !has_file {
             div()
@@ -1175,7 +1150,7 @@ impl Render for Studio {
                 .flex()
                 .flex_col()
                 .gap_3()
-                .child(wave_card)
+                .child(if self.tab == Tab::Effects { self.eq_editor(wave_w, 300.0, cx).into_any_element() } else { wave_card.into_any_element() })
                 .child(transport)
                 .child(div().text_xs().text_color(rgb(MUTED)).child(format!("{}   |   Shift+ドラッグでループ範囲を指定", self.metrics_text())))
                 .child(self.analyzer_view((wave_w * 0.62).max(300.0), 150.0, frac, cx))
@@ -1258,6 +1233,7 @@ impl Render for Studio {
                 }
             }))
             .on_mouse_move(cx.listener(|t, ev: &MouseMoveEvent, _w, cx| {
+                t.eq_mouse_move(ev, cx);
                 if t.sel_anchor.is_some() {
                     if ev.dragging() {
                         let f = t.wave_frac(f32::from(ev.position.x));
@@ -1288,14 +1264,13 @@ impl Render for Studio {
                 MouseButton::Left,
                 cx.listener(|t, _: &MouseUpEvent, _w, cx| {
                     t.drag = None;
+                    t.eq_drag = None;
                     t.end_range();
                     cx.notify();
                 }),
             )
             .on_drop(cx.listener(|t, paths: &ExternalPaths, _w, cx| {
-                if let Some(p) = paths.paths().first() {
-                    t.load_path(p.clone(), cx);
-                }
+                t.queue_paths(paths.paths().to_vec(), cx);
             }))
             .size_full()
             .flex()
@@ -1328,8 +1303,9 @@ fn main() {
             },
             |window, cx| {
                 let view = cx.new(|cx| Studio::new(window, cx));
-                if let Some(p) = std::env::args().nth(1) {
-                    view.update(cx, |s, cx| s.load_path(PathBuf::from(p), cx));
+                let args: Vec<PathBuf> = std::env::args().skip(1).map(PathBuf::from).collect();
+                if !args.is_empty() {
+                    view.update(cx, |s, cx| s.queue_paths(args, cx));
                 }
                 view
             },

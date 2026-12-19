@@ -306,3 +306,21 @@ mod tests {
         assert!(rms(&b[0]) < 1e-6 && (rms(&b[1]) - rms(&r)).abs() < 1e-6, "full right balance mutes the left channel");
     }
 }
+
+#[cfg(test)]
+mod hp_lp_tests {
+    use super::*;
+    use restore_core::EqBand;
+
+    #[test]
+    fn high_pass_cuts_lows_and_low_pass_cuts_highs() {
+        let mut eq = EqFx::default();
+        for b in eq.bands.iter_mut() {
+            b.on = false;
+        }
+        eq.bands[0] = EqBand { on: true, kind: BandKind::HighPass, freq: 1000.0, gain_db: 0.0, q: 0.71 };
+        assert!(eq_response_db(&eq, 48000.0, 50.0) < -30.0 && eq_response_db(&eq, 48000.0, 10000.0).abs() < 0.5);
+        eq.bands[0].kind = BandKind::LowPass;
+        assert!(eq_response_db(&eq, 48000.0, 10000.0) < -30.0 && eq_response_db(&eq, 48000.0, 50.0).abs() < 0.5);
+    }
+}

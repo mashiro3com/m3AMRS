@@ -1,8 +1,10 @@
 m3 AI Music Restoration Studio (m3AMRS) - third-party software
 
 The Rust crates below are statically linked into the application. Each crate is used under the license shown.
+ONNX Runtime (Microsoft, MIT License) is linked in the AI edition; the Microsoft Visual C++ runtime DLLs (vcruntime140*.dll, msvcp140.dll) are redistributed app-local.
 Icons: Lucide (ISC License), see assets/icons/LICENSE-LUCIDE.
 Fonts: LINE Seed JP (SIL Open Font License 1.1), see assets/fonts/OFL-LINESeedJP.txt.
+AI models are NOT part of the installer; they are downloaded by the user (see docs/AI.md for their licenses).
 
 --- Rust crates ---
 accesskit 0.24.1  --  MIT OR Apache-2.0

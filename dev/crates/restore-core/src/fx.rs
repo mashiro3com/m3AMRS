@@ -24,8 +24,8 @@ impl BandKind {
             BandKind::Bell => "ベル（ピーク）",
             BandKind::LowShelf => "ローシェルフ",
             BandKind::HighShelf => "ハイシェルフ",
-            BandKind::HighPass => "ハイパス",
-            BandKind::LowPass => "ローパス",
+            BandKind::HighPass => "ローカット（ハイパス）",
+            BandKind::LowPass => "ハイカット（ローパス）",
             BandKind::Notch => "ノッチ",
         }
     }

@@ -41,6 +41,9 @@ pub struct OrtModel {
     input: String,
     output: String,
     chunk: usize,
+    /// Channels run as a batch `[2, N]` (mono-style models) instead of one `[1, 2, N]` tensor.
+    batch: bool,
+    ratio: usize,
     pub provider: Provider,
 }
 
@@ -163,7 +166,7 @@ impl OrtModel {
         if !session.outputs().iter().any(|o| o.name() == m.output_name) {
             return Err(AiError::Manifest(format!("model has no output named '{}'", m.output_name)));
         }
-        Ok(OrtModel { session, _env: env, input: m.input_name.clone(), output: m.output_name.clone(), chunk: m.chunk_samples(), provider: want })
+        Ok(OrtModel { session, _env: env, input: m.input_name.clone(), output: m.output_name.clone(), chunk: m.chunk_samples(), batch: m.layout == "batch_bt", ratio: m.ratio(), provider: want })
     }
 
     /// Verifies the file hash, then loads the model on the best working provider. The note explains a fallback.
@@ -185,7 +188,23 @@ impl Model for OrtModel {
         let mut data = Vec::with_capacity(2 * n);
         data.extend_from_slice(&chunk[0]);
         data.extend_from_slice(&chunk[1]);
-        let tensor = Tensor::from_array(([1usize, 2, n], data.into_boxed_slice())).map_err(inf)?;
+        if self.batch {
+            // One `[1, N]` run per channel (some exports fail with batch > 1).
+            let m = n * self.ratio;
+            let mut res = Vec::with_capacity(2);
+            for c in 0..2 {
+                let t = Tensor::from_array(([1usize, n], chunk[c].clone().into_boxed_slice())).map_err(inf)?;
+                let o = self.session.run(ort::inputs![self.input.as_str() => t]).map_err(inf)?;
+                let (_, d) = o[self.output.as_str()].try_extract_tensor::<f32>().map_err(inf)?;
+                if d.len() != m {
+                    return Err(AiError::BadOutput(format!("expected {m} samples, got {}", d.len())));
+                }
+                res.push(d.to_vec());
+            }
+            return Ok(res);
+        }
+        let shape_in: Vec<usize> = vec![1, 2, n];
+        let tensor = Tensor::from_array((shape_in, data.into_boxed_slice())).map_err(inf)?;
         let outputs = self.session.run(ort::inputs![self.input.as_str() => tensor]).map_err(inf)?;
         let (shape, out) = outputs[self.output.as_str()].try_extract_tensor::<f32>().map_err(inf)?;
         let dims: Vec<i64> = shape.iter().copied().collect();

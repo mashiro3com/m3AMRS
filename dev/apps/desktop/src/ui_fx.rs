@@ -201,7 +201,7 @@ impl Studio {
 
         // ---- EQ ----
         side = side.child(self.fx_header("fx_eq", "パラメトリックEQ", fx.eq.on, cx, |t| t.s.params.fx.eq.on = !t.s.params.fx.eq.on));
-        side = side.child(self.eq_curve(254.0, 110.0));
+        side = side.child(div().text_xs().text_color(rgb(MUTED)).child("EQ曲線は右の大きな画面で操作します（ノードをドラッグ）"));
         let mut chips = div().flex().flex_row().gap_1();
         for i in 0..EQ_BANDS {
             let (active, on) = (self.eq_sel == i, fx.eq.bands[i].on);

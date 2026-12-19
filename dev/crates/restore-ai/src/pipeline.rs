@@ -68,16 +68,20 @@ pub fn generate_delta(
     } else {
         src.clone()
     };
-    let orig = restore_io::resample(&stereo, m.sample_rate); // at the model rate
+    let r = m.ratio(); // output samples per input sample (1 unless the model upsamples)
+    let supplement = m.delta_mode == "supplement";
+    let orig = restore_io::resample(&stereo, m.sample_rate); // at the model's input rate
     let n = orig.frames();
     let (chunk, overlap) = (m.chunk_samples(), m.overlap_samples());
+    let (chunk_o, overlap_o) = (chunk * r, overlap * r);
     let hop = chunk - overlap;
     let mut starts = vec![0usize];
     while starts.last().unwrap() + chunk < n {
         starts.push(starts.last().unwrap() + hop);
     }
-    let mut acc = vec![vec![0.0f32; n]; 2];
-    let mut wsum = vec![0.0f32; n];
+    let n_o = n * r;
+    let mut acc = vec![vec![0.0f32; n_o]; 2];
+    let mut wsum = vec![0.0f32; n_o];
     let mut stats = AiStats { chunks: starts.len(), ..Default::default() };
 
     for (k, &s) in starts.iter().enumerate() {
@@ -94,7 +98,7 @@ pub fn generate_delta(
         let peak = input.iter().flatten().fold(0.0f32, |a, &v| a.max(v.abs()));
         let output: Vec<Vec<f32>> = if peak < SILENT_PEAK {
             stats.chunks_skipped_silent += 1;
-            input.clone() // silence in, silence out: no model call
+            if r == 1 { input.clone() } else { vec![vec![0.0; chunk_o]; 2] } // silence in, silence out: no model call
         } else {
             let scale = match m.normalization {
                 Normalization::None => 1.0,
@@ -104,9 +108,9 @@ pub fn generate_delta(
                 input.iter_mut().flatten().for_each(|v| *v *= scale);
             }
             let mut out = model.run(&input)?;
-            if out.len() != 2 || out.iter().any(|c| c.len() != chunk) {
+            if out.len() != 2 || out.iter().any(|c| c.len() != chunk_o) {
                 return Err(AiError::BadOutput(format!(
-                    "expected 2 x {chunk} samples, got {} x {}",
+                    "expected 2 x {chunk_o} samples, got {} x {}",
                     out.len(),
                     out.first().map_or(0, |c| c.len())
                 )));
@@ -119,34 +123,40 @@ pub fn generate_delta(
             }
             out
         };
-        // Weighted overlap-add. The first chunk has no fade-in and the last no fade-out.
-        for i in 0..(end - s) {
+        // Weighted overlap-add at the output rate. The first chunk has no fade-in and the last no fade-out.
+        let len_o = (end - s) * r;
+        for i in 0..len_o {
             let mut w = 1.0f32;
-            if k > 0 && i < overlap {
-                w = w.min(ramp(i, overlap));
+            if k > 0 && i < overlap_o {
+                w = w.min(ramp(i, overlap_o));
             }
-            if k + 1 < starts.len() && i >= chunk - overlap {
-                w = w.min(1.0 - ramp(i - (chunk - overlap), overlap));
+            if k + 1 < starts.len() && i >= chunk_o - overlap_o {
+                w = w.min(1.0 - ramp(i - (chunk_o - overlap_o), overlap_o));
             }
             for c in 0..2 {
-                acc[c][s + i] += w * output[c][i];
+                acc[c][s * r + i] += w * output[c][i];
             }
-            wsum[s + i] += w;
+            wsum[s * r + i] += w;
         }
     }
     progress(1.0);
 
-    // Normalise by the weight sum, then take the high band of (model - original).
+    // Normalise by the weight sum, then take the high band (of the difference to the original, or of the output itself).
+    let out_rate = m.out_rate();
     let fc = cutoff_hz.map_or(m.default_fc_hz, |c| c.clamp(8_000.0, 12_000.0));
-    let fc = fc.min(0.45 * m.sample_rate.min(src.sample_rate) as f32);
+    let fc = fc.min(0.45 * out_rate.min(src.sample_rate) as f32);
     stats.fc_hz = fc;
     let delta_model: Vec<Vec<f32>> = (0..2)
         .map(|c| {
-            let d: Vec<f32> = (0..n).map(|i| acc[c][i] / wsum[i].max(1e-6) - orig.channels[c][i]).collect();
-            hp_zero_phase(&d, m.sample_rate as f64, fc as f64)
+            let d: Vec<f32> = if supplement {
+                (0..n_o).map(|i| acc[c][i] / wsum[i].max(1e-6)).collect()
+            } else {
+                (0..n_o).map(|i| acc[c][i] / wsum[i].max(1e-6) - orig.channels[c][i]).collect()
+            };
+            hp_zero_phase(&d, out_rate as f64, fc as f64)
         })
         .collect();
-    let mut delta = restore_io::resample(&AudioBuffer::new(m.sample_rate, delta_model), src.sample_rate);
+    let mut delta = restore_io::resample(&AudioBuffer::new(out_rate, delta_model), src.sample_rate);
     for ch in &mut delta.channels {
         ch.resize(src_frames, 0.0);
     }
@@ -267,5 +277,48 @@ mod tests {
         let mono = AudioBuffer::new(48000, vec![music(48000, 0.4).channels[0].clone()]);
         let (d, _) = generate_delta(&mono, &mut Identity { calls: 0 }, &manifest(), None, &AtomicBool::new(false), &|_| {}).unwrap();
         assert_eq!((d.num_channels(), d.frames()), (1, mono.frames()));
+    }
+}
+
+#[cfg(test)]
+mod upsample_tests {
+    use super::*;
+    use std::f64::consts::PI;
+
+    /// A 16 kHz -> 48 kHz "generator": repeats every input sample 3 times and adds a 14 kHz carrier
+    /// whose level follows the input's envelope (a stand-in for a super-resolution model).
+    struct Gen3;
+    impl Model for Gen3 {
+        fn run(&mut self, c: &[Vec<f32>]) -> Result<Vec<Vec<f32>>> {
+            Ok(c.iter().map(|ch| {
+                let env = ch.iter().fold(0.0f32, |a, v| a.max(v.abs()));
+                (0..ch.len() * 3).map(|i| ch[i / 3] + 0.3 * env * (2.0 * PI * 14000.0 * i as f64 / 48000.0).sin() as f32).collect()
+            }).collect())
+        }
+    }
+
+    #[test]
+    fn upsampling_supplement_model_produces_a_high_band_at_the_source_rate() {
+        let m: Manifest = serde_json::from_str(
+            r#"{"model_id":"gen","version":"1","file":"x","sha256":"0000000000000000000000000000000000000000000000000000000000000000",
+               "license":"MIT","sample_rate":16000,"output_rate":48000,"layout":"batch_bt","delta_mode":"supplement",
+               "input_name":"i","output_name":"o","chunk_secs":1.0,"overlap_secs":0.25}"#,
+        )
+        .unwrap();
+        m.validate().unwrap();
+        assert_eq!((m.ratio(), m.out_rate()), (3, 48000));
+        let n = 44100 * 3;
+        let x: Vec<f32> = (0..n).map(|i| (0.3 * (2.0 * PI * 440.0 * i as f64 / 44100.0).sin()) as f32).collect();
+        let src = AudioBuffer::new(44100, vec![x.clone(), x]);
+        let (d, st) = generate_delta(&src, &mut Gen3, &m, None, &AtomicBool::new(false), &|_| {}).unwrap();
+        assert_eq!((d.sample_rate, d.frames()), (44100, n));
+        assert!(st.chunks >= 3);
+        let hf = rms(&restore_dsp::filters::bandpass(&d.channels[0][22050..], 44100.0, 12500.0, 16000.0));
+        let lo = rms(&restore_dsp::filters::lr4_lowpass(&d.channels[0][22050..], 44100.0, 5000.0));
+        assert!(hf > 0.02 && lo < 0.005, "hf {hf} lo {lo}");
+        // The difference mode must refuse to upsample.
+        let mut bad = m.clone();
+        bad.delta_mode = "difference".into();
+        assert!(bad.validate().is_err());
     }
 }

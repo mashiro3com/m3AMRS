@@ -83,6 +83,14 @@ impl CatalogEntry {
     /// Download (explicit user action), verify the hash, write the manifest. Returns the manifest path.
     pub fn download(&self, progress: &dyn Fn(f32), cancel: &AtomicBool) -> Result<PathBuf> {
         let dir = self.dir().ok_or_else(|| AiError::ModelFile("LOCALAPPDATA is not set".into()))?;
+        self.download_to(&dir, progress, cancel)?;
+        let mp = self.manifest_path().expect("dir exists");
+        std::fs::write(&mp, self.manifest_json()).map_err(|e| AiError::ModelFile(e.to_string()))?;
+        Ok(mp)
+    }
+
+    /// Download + verify into `dir` (no manifest).
+    pub fn download_to(&self, dir: &std::path::Path, progress: &dyn Fn(f32), cancel: &AtomicBool) -> Result<()> {
         std::fs::create_dir_all(&dir).map_err(|e| AiError::ModelFile(e.to_string()))?;
         let (dest, part) = (dir.join(self.file), dir.join(format!("{}.part", self.file)));
         let _ = std::fs::remove_file(&part);
@@ -124,10 +132,8 @@ impl CatalogEntry {
         }
         let _ = std::fs::remove_file(&dest);
         std::fs::rename(&part, &dest).map_err(|e| AiError::ModelFile(e.to_string()))?;
-        let mp = self.manifest_path().expect("dir exists");
-        std::fs::write(&mp, self.manifest_json()).map_err(|e| AiError::ModelFile(e.to_string()))?;
         progress(1.0);
-        Ok(mp)
+        Ok(())
     }
 }
 
@@ -164,5 +170,92 @@ mod tests {
         assert!(matches!(bad.download(&|_| {}, &AtomicBool::new(false)), Err(AiError::HashMismatch { .. })));
         assert!(matches!(bad.download(&|_| {}, &AtomicBool::new(true)), Err(AiError::Cancelled | AiError::HashMismatch { .. })));
         let _ = std::fs::remove_dir_all(&d);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// High-frequency regeneration model(s)
+
+pub struct BweEntry {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub file: &'static str,
+    pub url: &'static str,
+    pub sha256: &'static str,
+    pub size_bytes: u64,
+    pub note: &'static str,
+}
+
+pub const BWE_NOTE: &str = "音声（16 kHz→48 kHz）向けに学習された軽量モデルです。音楽での音質は未検証で、実験的です。Apache-2.0";
+
+pub static BWE_CATALOG: &[BweEntry] = &[BweEntry {
+    id: "flashsr",
+    label: "FlashSR（高域補完・実験的）",
+    file: "flashsr.onnx",
+    url: "https://huggingface.co/YatharthS/FlashSR/resolve/main/onnx/model.onnx",
+    sha256: "e255c76b227f16f7f392cc43677c38bd2c5aa129f042a2ba3eb03fb29e470c7a",
+    size_bytes: 498_624,
+    note: "500 KB、Apache-2.0",
+}];
+
+impl BweEntry {
+    pub fn dir(&self) -> Option<PathBuf> {
+        models_dir().map(|d| d.join(self.id))
+    }
+
+    pub fn manifest_path(&self) -> Option<PathBuf> {
+        self.dir().map(|d| d.join(format!("{}.manifest.json", self.id)))
+    }
+
+    pub fn is_installed(&self) -> bool {
+        self.manifest_path().is_some_and(|m| m.exists()) && self.dir().is_some_and(|d| d.join(self.file).exists())
+    }
+
+    pub fn manifest_json(&self) -> String {
+        serde_json::to_string_pretty(&serde_json::json!({
+            "model_id": self.id,
+            "version": "YatharthS/FlashSR onnx/model.onnx (HierSpeech++ upsampler)",
+            "file": self.file,
+            "sha256": self.sha256,
+            "license": "Apache-2.0",
+            "sample_rate": 16000,
+            "output_rate": 48000,
+            "channels": 2,
+            "layout": "batch_bt",
+            "delta_mode": "supplement",
+            "input_name": "audio_values",
+            "output_name": "reconstruction",
+            "chunk_secs": 5.0,
+            "overlap_secs": 0.5,
+            "normalization": { "kind": "none" },
+            "default_fc_hz": 10000.0,
+            "tested_providers": ["CPU"],
+            "notes": "Speech-trained 16 kHz -> 48 kHz upsampler. The generated band above the source cutoff is added as a capped supplement.",
+        }))
+        .expect("manifest serialises")
+    }
+
+    pub fn download(&self, progress: &dyn Fn(f32), cancel: &AtomicBool) -> Result<PathBuf> {
+        let e = CatalogEntry { id: self.id, label: self.label, file: self.file, url: self.url, sha256: self.sha256, size_bytes: self.size_bytes, note: self.note };
+        let dir = self.dir().ok_or_else(|| AiError::ModelFile("LOCALAPPDATA is not set".into()))?;
+        e.download_to(&dir, progress, cancel)?;
+        let mp = self.manifest_path().expect("dir exists");
+        std::fs::write(&mp, self.manifest_json()).map_err(|e| AiError::ModelFile(e.to_string()))?;
+        Ok(mp)
+    }
+}
+
+#[cfg(test)]
+mod bwe_tests {
+    use super::*;
+    use crate::Manifest;
+
+    #[test]
+    fn bwe_manifest_is_valid() {
+        for e in BWE_CATALOG {
+            let m: Manifest = serde_json::from_str(&e.manifest_json()).unwrap();
+            m.validate().unwrap();
+            assert_eq!((m.ratio(), m.layout.as_str(), m.delta_mode.as_str()), (3, "batch_bt", "supplement"));
+        }
     }
 }

@@ -50,12 +50,28 @@ pub struct Manifest {
     /// Default lower edge (Hz) of the part of the model output that is used.
     #[serde(default = "default_fc")]
     pub default_fc_hz: f32,
+    /// Output sample rate when the model upsamples (e.g. 16 kHz in, 48 kHz out). Must be a whole multiple of `sample_rate`.
+    #[serde(default)]
+    pub output_rate: Option<u32>,
+    /// "stereo_bct": one `[1, 2, N]` tensor. "batch_bt": channels run as a batch, `[2, N]` in and `[2, N * ratio]` out.
+    #[serde(default = "layout_default")]
+    pub layout: String,
+    /// "difference": delta = HP(model - original) (the model keeps what it should keep).
+    /// "supplement": delta = HP(model output) (a generator of high-band content; the DSP caps and gates it).
+    #[serde(default = "mode_default")]
+    pub delta_mode: String,
     #[serde(default)]
     pub tested_providers: Vec<String>,
     #[serde(default)]
     pub notes: String,
 }
 
+fn layout_default() -> String {
+    "stereo_bct".into()
+}
+fn mode_default() -> String {
+    "difference".into()
+}
 fn two() -> u16 {
     2
 }
@@ -78,6 +94,15 @@ impl Manifest {
         (self.overlap_secs * self.sample_rate as f32).round() as usize
     }
 
+    pub fn out_rate(&self) -> u32 {
+        self.output_rate.unwrap_or(self.sample_rate)
+    }
+
+    /// Output samples per input sample (1 for models that keep the rate).
+    pub fn ratio(&self) -> usize {
+        (self.out_rate() / self.sample_rate.max(1)) as usize
+    }
+
     pub fn validate(&self) -> Result<()> {
         let bad = |m: &str| Err(AiError::Manifest(m.to_string()));
         if self.channels != 2 {
@@ -91,6 +116,18 @@ impl Manifest {
         }
         if self.overlap_secs < 0.0 || self.overlap_secs * 2.0 >= self.chunk_secs {
             return bad("overlap_secs must be >= 0 and less than half of chunk_secs");
+        }
+        if self.layout != "stereo_bct" && self.layout != "batch_bt" {
+            return bad("layout must be 'stereo_bct' or 'batch_bt'");
+        }
+        if self.delta_mode != "difference" && self.delta_mode != "supplement" {
+            return bad("delta_mode must be 'difference' or 'supplement'");
+        }
+        if self.out_rate() % self.sample_rate != 0 || self.out_rate() > 192_000 {
+            return bad("output_rate must be a whole multiple of sample_rate");
+        }
+        if self.ratio() > 1 && self.delta_mode == "difference" {
+            return bad("an upsampling model needs delta_mode 'supplement'");
         }
         if self.sha256.len() != 64 || !self.sha256.chars().all(|c| c.is_ascii_hexdigit()) {
             return bad("sha256 must be 64 hex characters");
