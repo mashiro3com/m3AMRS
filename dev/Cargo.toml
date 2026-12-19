@@ -1,0 +1,45 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/restore-core",
+    "crates/restore-dsp",
+    "crates/restore-analysis",
+    "crates/restore-io",
+    "crates/restore-engine",
+    "crates/restore-ai",
+    "apps/cli",
+    "apps/desktop",
+    
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+restore-core = { path = "crates/restore-core" }
+restore-dsp = { path = "crates/restore-dsp" }
+restore-analysis = { path = "crates/restore-analysis" }
+restore-io = { path = "crates/restore-io" }
+restore-engine = { path = "crates/restore-engine" }
+restore-ai = { path = "crates/restore-ai" }
+realfft = "=3.5.1"
+hound = "=3.5.1"
+symphonia = { version = "=0.6.1", default-features = false, features = ["wav", "flac", "mp3", "pcm"] }
+ebur128 = "=0.1.11"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+
+[profile.dev]
+opt-level = 1
+
+[profile.test]
+opt-level = 2

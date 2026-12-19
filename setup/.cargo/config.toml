@@ -1,0 +1,3 @@
+# Visual C++ のランタイムを exe に取り込む (相手の PC に何も入れなくても動くように)
+[build]
+rustflags = ["-C", "target-feature=+crt-static"]

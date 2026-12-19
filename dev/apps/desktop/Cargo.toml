@@ -1,0 +1,35 @@
+[package]
+name = "m3amrs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "m3amrs"
+path = "src/main.rs"
+
+[dependencies]
+restore-ai = { workspace = true, optional = true }
+restore-core.workspace = true
+restore-dsp.workspace = true
+restore-analysis.workspace = true
+restore-io.workspace = true
+restore-engine.workspace = true
+gpui = "=0.3.0"
+gpui_platform = "=0.3.0"
+cpal = "=0.18.2"
+anyhow = "1"
+serde.workspace = true
+realfft.workspace = true
+serde_json.workspace = true
+
+[build-dependencies]
+winresource = "0.1"
+
+[features]
+default = []
+# Optional ONNX high-frequency regeneration (separate "AI edition" build, see docs/AI.md).
+ai = ["dep:restore-ai", "restore-ai/onnx"]
+directml = ["ai", "restore-ai/directml"]
+cuda = ["ai", "restore-ai/cuda"]

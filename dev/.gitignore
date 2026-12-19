@@ -1,0 +1,7 @@
+/target
+*.tmp
+fixtures/*.wav
+
+/target-ai
+
+/models/**/*.onnx

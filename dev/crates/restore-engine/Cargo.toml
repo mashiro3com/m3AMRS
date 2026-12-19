@@ -1,0 +1,12 @@
+[package]
+name = "restore-engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+restore-core.workspace = true
+restore-dsp.workspace = true
+restore-analysis.workspace = true
+serde.workspace = true

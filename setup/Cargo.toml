@@ -1,0 +1,24 @@
+[package]
+name = "m3amrs-installer"
+version = "0.1.0"
+edition = "2024"
+
+[[bin]]
+name = "m3amrs-setup"
+path = "src/main.rs"
+
+[dependencies]
+macroquad = "0.4.16"
+rfd = "0.18.0"
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+
+[build-dependencies]
+embed-resource = "3.0.12"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

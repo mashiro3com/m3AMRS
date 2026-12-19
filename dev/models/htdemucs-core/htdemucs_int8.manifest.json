@@ -1,0 +1,18 @@
+{
+  "model_id": "htdemucs_int8 (core)",
+  "version": "HRSadeghi/demucs-onnx, STFT on the host",
+  "file": "htdemucs_int8.onnx",
+  "sha256": "2b461bd3e80690529ef75ef6bef16dbba727783e81411f7a3460ea06dcb11052",
+  "license": "Code MIT. Weights are Meta's HT-Demucs; the host of this export states they carry the Demucs weights terms (non-commercial, CC BY-NC 4.0) - verify before commercial use or redistribution.",
+  "sample_rate": 44100,
+  "arch": "demucs_core",
+  "nfft": 4096,
+  "hop": 1024,
+  "input_name": "mix",
+  "output_name": "spec",
+  "segment_samples": 343980,
+  "overlap_fraction": 0.25,
+  "stems": ["drums", "bass", "other", "vocals"],
+  "source_url": "https://huggingface.co/HRSadeghi/demucs-onnx",
+  "notes": "int8 quantised, 84 MB, much faster on CPU"
+}

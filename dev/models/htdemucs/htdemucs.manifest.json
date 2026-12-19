@@ -1,0 +1,15 @@
+{
+  "model_id": "htdemucs",
+  "version": "StemSplitio/htdemucs-onnx (opset 17, fp32)",
+  "file": "htdemucs.onnx",
+  "sha256": "68d0bf16428ef66e692cdff8a9ccf28f1ef3f69440d57e58605a4cc55fcc5e74",
+  "license": "MIT (HT-Demucs by Meta AI, ONNX export by StemSplit; weights trained on MUSDB18-HQ and additional licensed data - check upstream terms before redistributing)",
+  "sample_rate": 44100,
+  "input_name": "mix",
+  "output_name": "stems",
+  "segment_samples": 343980,
+  "overlap_fraction": 0.25,
+  "stems": ["drums", "bass", "other", "vocals"],
+  "source_url": "https://huggingface.co/StemSplitio/htdemucs-onnx",
+  "notes": "Input [1,2,343980] f32 at 44.1 kHz; output [1,4,2,343980] in the order drums, bass, other, vocals."
+}

@@ -1,0 +1,26 @@
+[package]
+name = "restore-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "restore"
+path = "src/main.rs"
+
+[dependencies]
+restore-core.workspace = true
+restore-dsp.workspace = true
+restore-analysis.workspace = true
+restore-io.workspace = true
+restore-engine.workspace = true
+serde_json.workspace = true
+restore-ai = { workspace = true, optional = true }
+
+[features]
+default = []
+# Optional ONNX high-frequency regeneration. Build with: cargo build --release -p restore-cli --features ai
+ai = ["dep:restore-ai", "restore-ai/onnx"]
+directml = ["ai", "restore-ai/directml"]
+cuda = ["ai", "restore-ai/cuda"]

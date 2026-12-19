@@ -1,0 +1,18 @@
+# build output
+/dev/target/
+/dev/target-ai/
+/setup/target/
+/setup/out/
+/setup/payload.zip
+/setup/stage/
+
+# user audio and scratch results (never commit music)
+*.mp3
+*.wav
+*.flac
+/analysis*.json
+/report*.json
+/t_*.json
+
+# downloaded AI models (large, separate licence): see dev/docs/AI.md
+*.onnx
